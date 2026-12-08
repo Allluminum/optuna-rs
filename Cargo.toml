@@ -9,7 +9,7 @@ readme = "README.md"
 homepage = "https://github.com/Allluminum/rustuna"
 keywords = ["optuna", "tpe", "hyperparameter", "optimization", "bayesian"]
 categories = ["science", "algorithms", "mathematics"]
-rust-version = "1.70"
+rust-version = "1.71"
 repository = "https://github.com/Allluminum/rustuna"
 
 [lib]

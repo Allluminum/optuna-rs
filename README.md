@@ -54,7 +54,7 @@ while let Some((params, trial)) = opt.ask()? {
 let (best_params, best_value) = opt.best_params().unwrap();
 ```
 
-Full example: `cargo run --release --example quickstart`.
+Full example: `cargo run --release --example quickstart`. Minimum supported Rust: 1.71.
 
 ### `OptimizerConfig`
 

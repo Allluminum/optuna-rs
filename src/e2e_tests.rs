@@ -13,7 +13,7 @@
 
 #[cfg(test)]
 mod e2e_tests {
-    use crate::adapter::RustTpeOptimizer;
+    use crate::optimizer::{Optimizer, OptimizerConfig, WarmStartEntry};
     use std::collections::HashMap;
 
     /// Same objective as Python oracle: maximize -(x-7)^2 + y_bonus.
@@ -35,7 +35,7 @@ mod e2e_tests {
         });
 
         // Same params as Python: 30 trials, 5 startup, seed=42.
-        let mut opt = RustTpeOptimizer::new(&space, 30, 5, "tpe", &[], 42).unwrap();
+        let mut opt = { let mut o = Optimizer::new(&space, OptimizerConfig { n_trials: 30, n_startup_trials: 5, sampler: "tpe".parse().unwrap(), seed: 42, ..Default::default() }).unwrap(); o.warm_start(&Vec::<WarmStartEntry>::new()).unwrap(); o };
 
         let mut best_value = f64::NEG_INFINITY;
         let mut best_x = 0.0;
@@ -77,7 +77,7 @@ mod e2e_tests {
             "x": {"type": "float", "min": 0.0, "max": 10.0},
         });
 
-        let mut opt = RustTpeOptimizer::new(&space, 50, 5, "tpe", &[], 42).unwrap();
+        let mut opt = { let mut o = Optimizer::new(&space, OptimizerConfig { n_trials: 50, n_startup_trials: 5, sampler: "tpe".parse().unwrap(), seed: 42, ..Default::default() }).unwrap(); o.warm_start(&Vec::<WarmStartEntry>::new()).unwrap(); o };
 
         // Track best at different points.
         let mut best_at_10 = f64::NEG_INFINITY;
@@ -131,7 +131,7 @@ mod e2e_tests {
             "y": {"type": "float", "min": 0.0, "max": 10.0},
         });
 
-        let mut opt = RustTpeOptimizer::new(&space, 50, 5, "tpe_mv", &[], 42).unwrap();
+        let mut opt = { let mut o = Optimizer::new(&space, OptimizerConfig { n_trials: 50, n_startup_trials: 5, sampler: "tpe_mv".parse().unwrap(), seed: 42, ..Default::default() }).unwrap(); o.warm_start(&Vec::<WarmStartEntry>::new()).unwrap(); o };
 
         let mut best_value = f64::NEG_INFINITY;
         let mut best_x = 0.0;
@@ -173,12 +173,12 @@ mod e2e_tests {
         });
 
         // Warm start at the optimum (x=7, objective_value=0).
-        let warm = vec![crate::adapter::WarmStartEntry {
+        let warm = vec![crate::optimizer::WarmStartEntry {
             params: HashMap::from([("x".to_string(), serde_json::json!(7.0))]),
             value: 0.0,
         }];
 
-        let mut opt = RustTpeOptimizer::new(&space, 10, 3, "tpe", &warm, 42).unwrap();
+        let mut opt = { let mut o = Optimizer::new(&space, OptimizerConfig { n_trials: 10, n_startup_trials: 3, sampler: "tpe".parse().unwrap(), seed: 42, ..Default::default() }).unwrap(); o.warm_start(&warm).unwrap(); o };
 
         let mut best_value = f64::NEG_INFINITY;
         for _ in 0..10 {

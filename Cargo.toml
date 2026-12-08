@@ -1,6 +1,7 @@
 [package]
 name = "rustuna"
 version = "0.1.0"
+documentation = "https://docs.rs/rustuna"
 edition = "2021"
 license = "MIT"
 description = "Pure-Rust port of Optuna's samplers (TPE, CMA-ES, GP, NSGA-II/MOTPE) with an ask/tell Study API; TPE verified against Python Optuna 4.9 oracle values"
@@ -18,3 +19,7 @@ anyhow = "1"
 rand = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[features]
+# Print per-call sampler timings to stderr.
+profile = []

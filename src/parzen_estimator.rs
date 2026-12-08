@@ -27,7 +27,7 @@ impl Distribution {
             Distribution::Float { .. } | Distribution::Int { .. } => {
                 external.as_f64().unwrap_or(0.0)
             }
-            Distribution::Categorical { n_choices } => {
+            Distribution::Categorical { .. } => {
                 // External is a string; we expect the index to be encoded as a number
                 // or we map the string. For simplicity, we expect numeric index here.
                 // The study wrapper handles string→index mapping.

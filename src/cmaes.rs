@@ -74,7 +74,7 @@ pub struct CmaEsSampler {
     d_sigma: f64,
     /// chiN = E[||N(0,I)||] ≈ sqrt(d) * (1 - 1/(4d) + 1/(21d^2)).
     chi_n: f64,
-    /// Current mean of the distribution (in normalized [0,1]^d space).
+    /// Current mean of the distribution (in normalized `[0,1]^d` space).
     mean: Vec<f64>,
     /// Current step size.
     sigma: f64,
@@ -98,8 +98,6 @@ pub struct CmaEsSampler {
     rng: StdRng,
     /// Number of completed trials.
     n_completed: usize,
-    /// Whether the sampler has been initialized (first sample after startup).
-    initialized: bool,
     /// Best fitness from random init (for mean initialization).
     best_startup_fitness: f64,
 }
@@ -200,7 +198,6 @@ impl CmaEsSampler {
             ask_index: 0,
             rng: StdRng::seed_from_u64(0), // will be re-seeded
             n_completed: 0,
-            initialized: false,
             best_startup_fitness: f64::INFINITY,
         }
     }
@@ -211,7 +208,7 @@ impl CmaEsSampler {
     }
 
     /// Sample the next point from the CMA-ES distribution.
-    /// Returns a point in normalized [0,1]^d space.
+    /// Returns a point in normalized `[0,1]^d` space.
     fn sample_gaussian(&mut self) -> Vec<f64> {
         // z ~ N(0, I), then y = B * diag(d) * z, then x = mean + sigma * y.
         let mut z = vec![0.0; self.dim];
@@ -256,7 +253,7 @@ impl CmaEsSampler {
         self.ask_index = 0;
     }
 
-    /// Ask for the next trial's parameters (in normalized [0,1]^d space).
+    /// Ask for the next trial's parameters (in normalized `[0,1]^d` space).
     /// During startup (n_completed < n_startup_trials), returns random samples.
     /// After startup, samples from the CMA-ES distribution.
     pub fn ask(&mut self) -> Vec<f64> {

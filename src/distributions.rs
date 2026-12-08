@@ -10,7 +10,7 @@ use crate::truncnorm;
 /// Distribution type for a single parameter.
 #[derive(Clone, Debug)]
 pub enum BatchedDistribution {
-    /// Categorical: weights[k][c] = probability of choice c under kernel k.
+    /// Categorical: `weights[k][c]` = probability of choice c under kernel k.
     Categorical { weights: Vec<Vec<f64>> },
     /// Truncated normal (continuous, linear scale).
     TruncNorm { mus: Vec<f64>, sigmas: Vec<f64>, low: f64, high: f64 },
@@ -400,56 +400,6 @@ impl MixtureOfProductDistribution {
     }
 }
 
-/// Compute log-pdf for a discrete (stepped) distribution.
-///
-/// For discrete distributions, the probability mass at each grid point is
-/// the integral of the underlying normal/log-normal over the cell centered
-/// at that point, normalized by the total mass over [low, high].
-fn discrete_log_pdf(
-    x: f64,
-    low: f64,
-    high: f64,
-    step: f64,
-    mu: f64,
-    sigma: f64,
-    is_log: bool,
-) -> f64 {
-    let (cell_low, cell_high, bound_low, bound_high) = if is_log {
-        if x <= 0.0 {
-            return f64::NEG_INFINITY;
-        }
-        let lx = x.ln();
-        (
-            (lx - step / 2.0),
-            (lx + step / 2.0),
-            (low - step / 2.0).ln(),
-            (high + step / 2.0).ln(),
-        )
-    } else {
-        (x - step / 2.0, x + step / 2.0, low - step / 2.0, high + step / 2.0)
-    };
-
-    let a_cell = (cell_low - mu) / sigma;
-    let b_cell = (cell_high - mu) / sigma;
-    let a_bound = (bound_low - mu) / sigma;
-    let b_bound = (bound_high - mu) / sigma;
-
-    let cell_mass = truncnorm::log_gauss_mass(a_cell, b_cell);
-    let total_mass = truncnorm::log_gauss_mass(a_bound, b_bound);
-
-    // Extreme bounds can make both masses -inf → difference NaN; a NaN log-pdf
-    // silently drops the candidate from EI ranking. Treat as "no density".
-    let diff = cell_mass - total_mass;
-    if diff.is_nan() {
-        return f64::NEG_INFINITY;
-    }
-    if is_log {
-        // Jacobian for log transform
-        diff - x.ln()
-    } else {
-        diff
-    }
-}
 
 /// Fast discrete log-pdf with precomputed per-kernel constants.
 ///

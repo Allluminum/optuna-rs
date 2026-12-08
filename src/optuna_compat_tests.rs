@@ -903,6 +903,7 @@ mod optuna_compat_tests {
         }
     }
 
+    #[allow(dead_code)]
     fn build_mixed_trials(n_complete: usize, other_state: TrialState, n_other: usize) -> Vec<Trial> {
         let mut trials = Vec::new();
         let mut idx = 0;
@@ -1126,14 +1127,14 @@ mod optuna_compat_tests {
 
     #[test]
     fn test_sample_relative_weights_func() {
-        let trials: Vec<Trial> = (1..=39)
+        let _trials: Vec<Trial> = (1..=39)
             .map(|i| make_trial_with_value(i, i as f64, i as f64))
             .collect();
         let search_space = vec![Distribution::Float { low: 1.0, high: 100.0, log: false }];
         let param_names = vec!["param-a".to_string()];
 
         // Default weights
-        let sampler1 = TpeSampler::new(TpeSamplerConfig {
+        let _sampler1 = TpeSampler::new(TpeSamplerConfig {
             n_startup_trials: 5,
             seed: 0,
             multivariate: true,
@@ -1231,12 +1232,12 @@ mod optuna_compat_tests {
 
     #[test]
     fn test_constant_liar_with_running_trial_multivariate() {
-        let search_space = vec![
+        let _search_space = vec![
             Distribution::Int { low: 0.0, high: 10.0, step: 1.0, log: false },
             Distribution::Float { low: 0.0, high: 10.0, log: false },
             Distribution::Categorical { n_choices: 3 },
         ];
-        let param_names = vec!["x".to_string(), "y".to_string(), "z".to_string()];
+        let _param_names = vec!["x".to_string(), "y".to_string(), "z".to_string()];
 
         // 1 complete trial
         let mut trials = vec![Trial {

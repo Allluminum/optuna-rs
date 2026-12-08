@@ -132,8 +132,6 @@ pub struct MultiObjectiveStudy {
     trials: Vec<MoTrial>,
     /// RNG.
     rng: StdRng,
-    /// Current population (for NSGA-II).
-    population: Vec<usize>, // trial indices
     /// Offspring being evaluated.
     offspring: Vec<Vec<f64>>,
     /// Index into offspring for next ask.
@@ -160,7 +158,6 @@ impl MultiObjectiveStudy {
             directions,
             trials: Vec::new(),
             rng: StdRng::seed_from_u64(0),
-            population: Vec::new(),
             offspring: Vec::new(),
             ask_index: 0,
             n_completed: 0,
@@ -712,7 +709,7 @@ mod tests {
             (vec![0.5, 0.5], vec![0.2, 0.95]), // dominated by (0.1, 0.9): 0.1<0.2 and 0.9<0.95
         ];
 
-        for (i, (params, values)) in test_points.iter().enumerate() {
+        for (i, (_params, values)) in test_points.iter().enumerate() {
             let (n, _) = study.ask();
             assert_eq!(n, i);
             study.tell(n, values);

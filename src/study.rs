@@ -569,7 +569,7 @@ mod tests {
         // Ask 3 trials without telling (all running).
         let (n0, _) = study.ask();
         let (n1, _) = study.ask();
-        let (n2, _) = study.ask();
+        let (_n2, _) = study.ask();
 
         // Tell 2 of them.
         study.tell(n0, 5.0);

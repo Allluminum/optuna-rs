@@ -25,35 +25,52 @@ serde_json = "1"
 ```
 
 ```rust
-use rustuna::adapter::RustTpeOptimizer;
+use rustuna::{Direction, Optimizer, OptimizerConfig, SamplerKind};
 
 let space = serde_json::json!({
-    "x":    {"type": "float", "min": -10.0, "max": 10.0},
-    "n":    {"type": "int", "min": 1, "max": 20},
+    "x":    {"type": "float", "min": -10.0, "max": 10.0},           // optional "log", "step"
+    "n":    {"type": "int", "min": 1, "max": 20},                    // optional "log", "step"
     "kind": {"type": "categorical", "values": ["a", "b", "c"]},
 });
-// 200 trials, first 20 random, sampler "tpe" | "tpe_mv" | "cmaes" | "gp", no warm start, seed 42.
-let mut opt = RustTpeOptimizer::new(&space, 200, 20, "tpe", &[], 42)?;
+let config = OptimizerConfig {
+    n_trials: 200,
+    n_startup_trials: 20,
+    sampler: SamplerKind::Tpe,          // Tpe | TpeMultivariate | CmaEs | Gp
+    direction: Direction::Minimize,     // default: Maximize
+    seed: 42,
+    ..Default::default()
+};
+let mut opt = Optimizer::new(&space, config)?;
 while let Some((params, trial)) = opt.ask()? {
     let x = params["x"].as_f64().unwrap();
-    let value = -(x - 3.0).powi(2);          // the optimizer MAXIMISES
-    opt.tell(trial, value)?;
+    opt.tell(trial, (x - 3.0).powi(2))?;
 }
 let (best_params, best_value) = opt.best_params().unwrap();
 ```
 
 Full example: `cargo run --release --example quickstart`.
 
+### `OptimizerConfig`
+
+| Field | Default | |
+|---|---|---|
+| `n_trials` | 100 | `ask` returns `None` after this many trials |
+| `n_startup_trials` | 10 | random trials before the model is used |
+| `sampler` | `Tpe` | also parses from `"tpe"`, `"tpe_mv"`, `"cmaes"`, `"gp"` |
+| `direction` | `Maximize` | |
+| `seed` | 0 | |
+| `n_ei_candidates` | 24 | TPE candidates per ask (as in Optuna) |
+| `n_max_above` | 100 | TPE: cap on "bad" trials kept in the model |
+| `constant_liar` | `true` | running trials count as worst — for parallel asks |
+
+`opt.warm_start(&[WarmStartEntry { params, value }])` seeds TPE with already evaluated trials
+(CMA-ES and GP return an error).
+
 Lower-level API: `study::Study` (ask/tell over `ParamSpec`s with a `TpeSamplerConfig`,
-`Direction::Minimize | Maximize`, warm start, `tell_fail`) and
-`multi_objective::MultiObjectiveStudy` (`tell(trial, &[values])`, `pareto_front()`).
+warm start, `tell_fail`) and `multi_objective::MultiObjectiveStudy`
+(`tell(trial, &[values])`, `pareto_front()`).
 
-### Notes on the high-level optimizer
-
-- `RustTpeOptimizer` always maximises and enables `constant_liar`.
-- TPE uses `n_ei_candidates = 12` by default (Optuna: 24); override with the `TPE_N_EI` env var.
-- Warm start (`WarmStartEntry { params, value }`) seeds the model with known trials.
-- `TPE_PROFILE=1` prints per-call timings to stderr.
+Build with `--features profile` to print per-call sampler timings to stderr.
 
 ## Verification against Optuna
 

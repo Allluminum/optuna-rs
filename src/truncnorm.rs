@@ -4,7 +4,6 @@
 //! distributions. The implementation follows SciPy's truncated normal CDF/PPF
 //! with careful numerical stability handling in the tails.
 
-const NORM_PDF_C: f64 = 2.5066282746310002; // sqrt(2π)
 const NORM_PDF_LOGC: f64 = 0.9189385332046727; // ln(sqrt(2π))
 const NDTRI_EXP_APPROX_C: f64 = 0.5513288954217920; // sqrt(3)/π
 

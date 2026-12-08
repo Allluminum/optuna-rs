@@ -12,17 +12,30 @@
 //! - [`cmaes`] — CMA-ES sampler
 //! - [`gp`] — Gaussian-process sampler (Matérn 5/2, expected improvement)
 //! - [`multi_objective`] — NSGA-II and MOTPE with a Pareto front
-//! - [`adapter`] — `RustTpeOptimizer`: JSON search space in, named params out
+//! - [`optimizer`] — [`Optimizer`]: JSON search space in, named params out
 //!
 //! The TPE components are tested against values produced by Python Optuna 4.9
 //! (`oracle/` scripts). The other samplers follow Optuna's algorithms but are
 //! not numerically cross-checked against it.
 //!
-//! Set `TPE_PROFILE=1` to print per-call timings to stderr.
+//! Build with the `profile` feature to print per-call timings to stderr.
+//!
+//! ```
+//! use rustuna::{Optimizer, OptimizerConfig, SamplerKind};
+//!
+//! let space = serde_json::json!({"x": {"type": "float", "min": -10.0, "max": 10.0}});
+//! let config = OptimizerConfig { n_trials: 50, sampler: SamplerKind::Tpe, seed: 1, ..Default::default() };
+//! let mut opt = Optimizer::new(&space, config).unwrap();
+//! while let Some((params, trial)) = opt.ask().unwrap() {
+//!     let x = params["x"].as_f64().unwrap();
+//!     opt.tell(trial, -(x - 3.0).powi(2)).unwrap(); // maximised by default
+//! }
+//! let (best, value) = opt.best_params().unwrap();
+//! assert!(value > -1.0, "{best:?}");
+//! ```
 
-use std::sync::OnceLock;
 
-pub mod adapter;
+pub mod optimizer;
 pub mod cmaes;
 pub mod distributions;
 pub mod gp;
@@ -39,9 +52,11 @@ mod golden_tests;
 #[cfg(test)]
 mod optuna_compat_tests;
 
-/// Returns true when `TPE_PROFILE=1` is set in the environment.
-/// Cached on first call for near-zero overhead on subsequent checks.
-pub fn tpe_profile_enabled() -> bool {
-    static TPE_PROFILE: OnceLock<bool> = OnceLock::new();
-    *TPE_PROFILE.get_or_init(|| std::env::var("TPE_PROFILE").is_ok())
+/// True when built with the `profile` feature.
+#[inline(always)]
+pub(crate) fn tpe_profile_enabled() -> bool {
+    cfg!(feature = "profile")
 }
+
+pub use optimizer::{Optimizer, OptimizerConfig, Params, SamplerKind, WarmStartEntry};
+pub use study::Direction;

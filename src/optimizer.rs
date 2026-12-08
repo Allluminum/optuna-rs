@@ -1,8 +1,8 @@
 //! High-level optimizer: JSON search space in, `HashMap<String, Value>` params out.
 //!
-//! `RustTpeOptimizer` wraps the samplers of this crate (TPE, multivariate TPE,
+//! [`Optimizer`] wraps the samplers of this crate (TPE, multivariate TPE,
 //! CMA-ES, GP) behind one `ask` / `tell` API with random start-up trials,
-//! warm-start and a fixed trial budget.
+//! warm start (TPE) and a fixed trial budget. Configure it with [`OptimizerConfig`].
 
 use crate::cmaes::{CmaEsConfig, CmaEsSampler};
 use crate::gp::{GpConfig, GpSampler};
@@ -43,12 +43,10 @@ struct CmaEsState {
     direction: Direction,
     /// RNG for random init phase.
     init_rng: StdRng,
-    /// Current trial params (normalized [0,1]^d, for tell).
+    /// Current trial params (normalized `[0,1]^d`, for tell).
     current_x: Vec<f64>,
     /// Trial number counter.
     trial_counter: usize,
-    /// Total trials.
-    trials: u32,
     /// Completed trial count.
     n_completed: u32,
     /// Best params (internal, denormalized).
@@ -64,59 +62,125 @@ struct GpState {
     param_specs: Vec<ParamSpec>,
     categorical_maps: Vec<Option<Vec<String>>>,
     direction: Direction,
-    /// All trials (normalized [0,1]^d, for GP prediction).
+    /// All trials (normalized `[0,1]^d`, for GP prediction).
     trials: Vec<Trial>,
     /// Pending ask params (normalized), stored for tell.
     pending_params: Vec<Vec<f64>>,
     /// Trial number counter.
     trial_counter: usize,
-    /// Total trials.
-    trials_total: u32,
     /// Completed trial count.
     n_completed: u32,
 }
 
-/// Rust-native optimizer — same interface as OptunaProcess.
-/// Supports TPE, CMA-ES, and GP samplers.
-pub struct RustTpeOptimizer {
+/// Which sampler [`Optimizer`] uses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SamplerKind {
+    /// Independent TPE (Optuna `TPESampler()`).
+    Tpe,
+    /// Multivariate TPE (Optuna `TPESampler(multivariate=True)`).
+    TpeMultivariate,
+    /// CMA-ES. Categorical params are one-hot relaxed; no warm start.
+    CmaEs,
+    /// Gaussian process with expected improvement. No warm start.
+    Gp,
+}
+
+impl std::str::FromStr for SamplerKind {
+    type Err = anyhow::Error;
+    /// Accepts `tpe`, `tpe_mv`, `cmaes`, `gp`.
+    fn from_str(s: &str) -> Result<Self> {
+        match s {
+            "tpe" => Ok(Self::Tpe),
+            "tpe_mv" => Ok(Self::TpeMultivariate),
+            "cmaes" => Ok(Self::CmaEs),
+            "gp" => Ok(Self::Gp),
+            other => Err(anyhow!("unknown sampler '{other}' (expected tpe, tpe_mv, cmaes or gp)")),
+        }
+    }
+}
+
+/// Configuration of an [`Optimizer`]. Start from `OptimizerConfig::default()`.
+#[derive(Clone, Debug)]
+pub struct OptimizerConfig {
+    /// Trial budget: `ask` returns `None` after this many trials.
+    pub n_trials: u32,
+    /// Random trials before the model is used.
+    pub n_startup_trials: u32,
+    /// Sampler.
+    pub sampler: SamplerKind,
+    /// Maximise or minimise the objective.
+    pub direction: Direction,
+    /// RNG seed.
+    pub seed: u64,
+    /// TPE: candidates scored by expected improvement per ask (Optuna default 24).
+    pub n_ei_candidates: usize,
+    /// TPE: cap on the number of "bad" trials kept in the model.
+    pub n_max_above: usize,
+    /// Treat running trials as having the worst value (useful with parallel asks).
+    pub constant_liar: bool,
+}
+
+impl Default for OptimizerConfig {
+    fn default() -> Self {
+        Self {
+            n_trials: 100,
+            n_startup_trials: 10,
+            sampler: SamplerKind::Tpe,
+            direction: Direction::Maximize,
+            seed: 0,
+            n_ei_candidates: 24,
+            n_max_above: 100,
+            constant_liar: true,
+        }
+    }
+}
+
+/// Named parameter values of one trial.
+pub type Params = HashMap<String, serde_json::Value>;
+
+/// Ask/tell optimizer over a JSON search space.
+pub struct Optimizer {
     backend: SamplerBackend,
     /// Total number of trials to run.
     trials: u32,
     /// Current trial counter (for done detection).
     current: u32,
-    /// Pending ask result (ask is called before tell in the pipelined loop).
-    pending_ask: Option<(HashMap<String, serde_json::Value>, u32)>,
-    /// Whether we've issued the first ask.
-    first_ask_done: bool,
 }
 
-impl RustTpeOptimizer {
-    /// Count `n` trials as already completed (same-run dump resume): the
-    /// replayed trials were fed via warm_start, so `current` must advance
-    /// for `ask()` to stop at the configured total.
+impl Optimizer {
+    /// Count `n` trials as already completed (e.g. after replaying a log via
+    /// [`Optimizer::warm_start`]) so `ask` stops at the configured budget.
     pub fn mark_completed(&mut self, n: u32) {
         self.current = self.current.saturating_add(n);
     }
 
-    /// Create a new Rust optimizer from the same init params as Python.
-    pub fn new(
-        space: &serde_json::Value,
-        trials: u32,
-        random_init: u32,
-        sampler: &str,
-        warm_start: &[WarmStartEntry],
-        seed: u64,
-    ) -> Result<Self> {
+    /// Create an optimizer.
+    ///
+    /// `space` maps parameter names to definitions:
+    /// `{"type": "float", "min": 0.0, "max": 1.0, "log": false, "step": 0.1}`,
+    /// `{"type": "int", "min": 1, "max": 9, "step": 2}`,
+    /// `{"type": "categorical", "values": ["a", "b"]}` (`log`/`step` optional).
+    pub fn new(space: &serde_json::Value, config: OptimizerConfig) -> Result<Self> {
+        let OptimizerConfig {
+            n_trials: trials,
+            n_startup_trials: random_init,
+            sampler,
+            direction,
+            seed,
+            n_ei_candidates,
+            n_max_above,
+            constant_liar,
+        } = config;
         // Parse search space JSON → ParamSpec list.
         let specs = parse_search_space(space)?;
 
         let backend = match sampler {
-            "cmaes" => {
+            SamplerKind::CmaEs => {
                 let dim = specs.len();
                 let config = CmaEsConfig {
                     n_startup_trials: random_init as usize,
                     seed,
-                    constant_liar: true,
+                    constant_liar,
                     ..Default::default()
                 };
                 let mut cmaes = CmaEsSampler::new(config, dim);
@@ -130,22 +194,21 @@ impl RustTpeOptimizer {
                     search_space,
                     param_specs: specs,
                     categorical_maps,
-                    direction: Direction::Maximize,
+                    direction,
                     init_rng: StdRng::seed_from_u64(seed.wrapping_add(1)),
                     current_x: Vec::new(),
                     trial_counter: 0,
-                    trials,
                     n_completed: 0,
                     best_params: None,
                     best_value: None,
                 })
             }
-            "gp" => {
+            SamplerKind::Gp => {
                 let dim = specs.len();
                 let config = GpConfig {
                     n_startup_trials: random_init as usize,
                     seed,
-                    constant_liar: true,
+                    constant_liar,
                     ..Default::default()
                 };
                 let mut gp = GpSampler::new(config, dim);
@@ -159,70 +222,37 @@ impl RustTpeOptimizer {
                     search_space,
                     param_specs: specs,
                     categorical_maps,
-                    direction: Direction::Maximize,
+                    direction,
                     trials: Vec::new(),
                     pending_params: Vec::new(),
                     trial_counter: 0,
-                    trials_total: trials,
                     n_completed: 0,
                 })
             }
-            "tpe_mv" => {
-                let n_ei_candidates = std::env::var("TPE_N_EI")
-                    .ok()
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(12);
-                let n_max_above = std::env::var("TPE_MAX_ABOVE")
-                    .ok()
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(100);
+            SamplerKind::Tpe | SamplerKind::TpeMultivariate => {
                 let config = TpeSamplerConfig {
                     n_startup_trials: random_init as usize,
                     n_ei_candidates,
                     n_max_above,
-                    multivariate: true,
-                    constant_liar: true,
+                    multivariate: sampler == SamplerKind::TpeMultivariate,
+                    constant_liar,
                     seed,
                     ..Default::default()
                 };
-                let study = build_study(config, specs, warm_start, seed);
-                SamplerBackend::Tpe(study)
+                SamplerBackend::Tpe(Study::new(config, specs, direction))
             }
-            "tpe" => {
-                let n_ei_candidates = std::env::var("TPE_N_EI")
-                    .ok()
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(12);
-                let n_max_above = std::env::var("TPE_MAX_ABOVE")
-                    .ok()
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(100);
-                let config = TpeSamplerConfig {
-                    n_startup_trials: random_init as usize,
-                    n_ei_candidates,
-                    n_max_above,
-                    constant_liar: true,
-                    seed,
-                    ..Default::default()
-                };
-                let study = build_study(config, specs, warm_start, seed);
-                SamplerBackend::Tpe(study)
-            }
-            other => return Err(anyhow!("unknown sampler '{other}' (expected tpe, tpe_mv, cmaes or gp)")),
         };
 
         Ok(Self {
             backend,
             trials,
             current: 0,
-            pending_ask: None,
-            first_ask_done: false,
         })
     }
 
     /// Ask for the next trial's parameters.
     /// Returns Ok(Some(params, trial_num)) or Ok(None) when all trials done.
-    pub fn ask(&mut self) -> Result<Option<(HashMap<String, serde_json::Value>, u32)>> {
+    pub fn ask(&mut self) -> Result<Option<(Params, u32)>> {
         if self.current >= self.trials {
             return Ok(None);
         }
@@ -242,7 +272,7 @@ impl RustTpeOptimizer {
 
                 if tpe_profile_enabled() {
                     eprintln!(
-                        "[tpe-profile] adapter.ask study={}μs json={}μs trial={}",
+                        "[tpe-profile] optimizer.ask study={}μs json={}μs trial={}",
                         ask_us, json_us, n
                     );
                 }
@@ -352,7 +382,7 @@ impl RustTpeOptimizer {
     }
 
     /// Get the best result (call after all trials done).
-    pub fn best_params(&self) -> Option<(HashMap<String, serde_json::Value>, f64)> {
+    pub fn best_params(&self) -> Option<(Params, f64)> {
         match &self.backend {
             SamplerBackend::Tpe(study) => {
                 let best = study.best_params()?;
@@ -400,6 +430,30 @@ impl RustTpeOptimizer {
         }
     }
 
+    /// Seed the model with already evaluated trials (TPE only).
+    /// Values are in the objective's own sign (see [`OptimizerConfig::direction`]).
+    pub fn warm_start(&mut self, entries: &[WarmStartEntry]) -> Result<()> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let SamplerBackend::Tpe(study) = &mut self.backend else {
+            return Err(anyhow!("warm start is supported only by the TPE samplers"));
+        };
+        let history: Vec<(Vec<ParamValue>, f64)> = entries
+            .iter()
+            .map(|entry| {
+                let params = entry
+                    .params
+                    .iter()
+                    .map(|(k, v)| ParamValue { name: k.clone(), value: json_to_param_value(v) })
+                    .collect();
+                (params, entry.value)
+            })
+            .collect();
+        study.warm_start(&history);
+        Ok(())
+    }
+
     /// Number of completed trials.
     pub fn n_completed(&self) -> usize {
         match &self.backend {
@@ -410,49 +464,7 @@ impl RustTpeOptimizer {
     }
 }
 
-/// Build a TPE Study with warm-start.
-fn build_study(
-    config: TpeSamplerConfig,
-    specs: Vec<ParamSpec>,
-    warm_start: &[WarmStartEntry],
-    _seed: u64,
-) -> Study {
-    let mut study = Study::new(config, specs, Direction::Maximize);
-    if !warm_start.is_empty() {
-        let history: Vec<(Vec<ParamValue>, f64)> = warm_start
-            .iter()
-            .map(|entry| {
-                let params: Vec<ParamValue> = entry
-                    .params
-                    .iter()
-                    .map(|(k, v)| ParamValue {
-                        name: k.clone(),
-                        value: json_to_param_value(v),
-                    })
-                    .collect();
-                (params, entry.value)
-            })
-            .collect();
-        study.warm_start(&history);
-    }
-    study
-}
-
-/// Normalize internal params to [0,1]^d for CMA-ES/GP.
-fn normalize(internal: &[f64], space: &[Distribution]) -> Vec<f64> {
-    internal
-        .iter()
-        .enumerate()
-        .map(|(i, &v)| match &space[i] {
-            Distribution::Float { low, high, .. } => (v - low) / (high - low),
-            Distribution::Int { low, high, .. } => (v - low) / (high - low),
-            Distribution::Categorical { n_choices } => v / (*n_choices as f64 - 1.0).max(1.0),
-        })
-        .map(|n| n.clamp(0.0, 1.0))
-        .collect()
-}
-
-/// Denormalize [0,1]^d back to internal representation.
+/// Denormalize `[0,1]^d` back to internal representation.
 pub fn denormalize(normalized: &[f64], space: &[Distribution]) -> Vec<f64> {
     normalized
         .iter()
@@ -496,7 +508,7 @@ pub fn internal_to_external(
                 match &specs[i].distribution {
                     Distribution::Int { low, step, .. } => {
                         // If low or step are non-integer, this is a quantized float
-                        // (e.g. positionFraction 0.10-0.40 step 0.05) — return Float.
+                        // (e.g. 0.10-0.40 step 0.05) — return Float.
                         if low.fract() != 0.0 || step.fract() != 0.0 {
                             ParamValue {
                                 name: name.clone(),
@@ -519,7 +531,7 @@ pub fn internal_to_external(
         .collect()
 }
 
-/// Parse the mooncalf search space JSON into ParamSpec list.
+/// Parse a JSON search space into a `ParamSpec` list (see [`Optimizer::new`]).
 ///
 /// Format: { "paramName": {"type": "float"|"int"|"categorical", "min": ..., "max": ..., "values": [...]} }
 pub fn parse_search_space(space: &serde_json::Value) -> Result<Vec<ParamSpec>> {
@@ -703,7 +715,7 @@ mod tests {
             "x": {"type": "float", "min": 0.0, "max": 10.0},
         });
 
-        let mut opt = RustTpeOptimizer::new(&space, 20, 5, "tpe", &[], 42).unwrap();
+        let mut opt = { let mut o = Optimizer::new(&space, OptimizerConfig { n_trials: 20, n_startup_trials: 5, sampler: "tpe".parse().unwrap(), seed: 42, ..Default::default() }).unwrap(); o.warm_start(&Vec::<WarmStartEntry>::new()).unwrap(); o };
 
         let mut best = f64::NEG_INFINITY;
         for _ in 0..20 {
@@ -737,7 +749,7 @@ mod tests {
             "x": {"type": "float", "min": 0.0, "max": 10.0},
         });
 
-        let mut opt = RustTpeOptimizer::new(&space, 15, 3, "tpe", &[], 42).unwrap();
+        let mut opt = { let mut o = Optimizer::new(&space, OptimizerConfig { n_trials: 15, n_startup_trials: 3, sampler: "tpe".parse().unwrap(), seed: 42, ..Default::default() }).unwrap(); o.warm_start(&Vec::<WarmStartEntry>::new()).unwrap(); o };
 
         for _ in 0..15 {
             let (params, trial) = opt.ask().unwrap().unwrap();
@@ -761,7 +773,7 @@ mod tests {
             value: 0.0, // -(7-7)^2 = 0, the optimum
         }];
 
-        let mut opt = RustTpeOptimizer::new(&space, 10, 3, "tpe", &warm, 42).unwrap();
+        let mut opt = { let mut o = Optimizer::new(&space, OptimizerConfig { n_trials: 10, n_startup_trials: 3, sampler: "tpe".parse().unwrap(), seed: 42, ..Default::default() }).unwrap(); o.warm_start(&warm).unwrap(); o };
 
         // With warm start at the optimum, TPE should converge faster.
         for _ in 0..10 {
@@ -771,11 +783,49 @@ mod tests {
             opt.tell(trial, objective_value).unwrap();
         }
 
-        let (best_params, best_value) = opt.best_params().unwrap();
+        let (best_params, _) = opt.best_params().unwrap();
         let best_x = best_params.get("x").unwrap().as_f64().unwrap();
         assert!(
             (best_x - 7.0).abs() < 1.5,
             "with warm start at optimum, should find x near 7, got {best_x}"
         );
+    }
+
+    #[test]
+    fn every_sampler_minimises() {
+        let space = serde_json::json!({
+            "x": {"type": "float", "min": -5.0, "max": 5.0},
+            "k": {"type": "categorical", "values": ["a", "b"]},
+        });
+        for kind in [SamplerKind::Tpe, SamplerKind::TpeMultivariate, SamplerKind::CmaEs, SamplerKind::Gp] {
+            let config = OptimizerConfig {
+                n_trials: 60,
+                n_startup_trials: 10,
+                sampler: kind,
+                direction: Direction::Minimize,
+                seed: 7,
+                ..Default::default()
+            };
+            let mut opt = Optimizer::new(&space, config).unwrap();
+            let mut seen_best = f64::INFINITY;
+            while let Some((p, t)) = opt.ask().unwrap() {
+                let x = p["x"].as_f64().unwrap();
+                let loss = (x - 1.0).powi(2) + if p["k"] == "b" { 0.0 } else { 0.5 };
+                seen_best = seen_best.min(loss);
+                opt.tell(t, loss).unwrap();
+            }
+            let (_, best) = opt.best_params().unwrap();
+            assert_eq!(best, seen_best, "{kind:?}: reported best must be the minimum told");
+            assert!(best < 0.5, "{kind:?}: best loss {best}");
+        }
+    }
+
+    #[test]
+    fn warm_start_rejected_for_non_tpe() {
+        let space = serde_json::json!({"x": {"type": "float", "min": 0.0, "max": 1.0}});
+        let warm = vec![WarmStartEntry { params: HashMap::from([("x".to_string(), serde_json::json!(0.5))]), value: 1.0 }];
+        let mut opt = Optimizer::new(&space, OptimizerConfig { sampler: SamplerKind::Gp, ..Default::default() }).unwrap();
+        assert!(opt.warm_start(&warm).is_err());
+        assert!("nope".parse::<SamplerKind>().is_err());
     }
 }

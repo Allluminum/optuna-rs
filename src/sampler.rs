@@ -185,9 +185,6 @@ impl TpeSampler {
                 total_us, filter_us, split_us, build_below_us, build_above_us, sample_us, logpdf_us, select_us,
                 relevant.len(), below.len(), above.len(), samples.len()
             );
-        } else if std::env::var("TPE_TIMING").is_ok() && relevant.len() % 50 == 0 {
-            eprintln!("[tpe] n={} below={} above={} build={}μs sample={}μs logpdf={}μs",
-                relevant.len(), below.len(), above.len(), build_below_us + build_above_us, sample_us, logpdf_us);
         }
 
         samples[best_idx].clone()

@@ -1,5 +1,5 @@
-//! Minimise a 2-D function with TPE through the high-level optimizer.
-use rustuna::adapter::RustTpeOptimizer;
+//! Minimise a 3-parameter function with TPE.
+use rustuna::{Direction, Optimizer, OptimizerConfig, SamplerKind};
 
 fn main() -> anyhow::Result<()> {
     let space = serde_json::json!({
@@ -7,17 +7,23 @@ fn main() -> anyhow::Result<()> {
         "n": {"type": "int", "min": 1, "max": 20},
         "kind": {"type": "categorical", "values": ["a", "b", "c"]},
     });
-    // 200 trials, the first 20 random, TPE sampler, no warm start, seed 42.
-    let mut opt = RustTpeOptimizer::new(&space, 200, 20, "tpe", &[], 42)?;
+    let config = OptimizerConfig {
+        n_trials: 200,
+        n_startup_trials: 20,
+        sampler: SamplerKind::Tpe,
+        direction: Direction::Minimize,
+        seed: 42,
+        ..Default::default()
+    };
+    let mut opt = Optimizer::new(&space, config)?;
     while let Some((params, trial)) = opt.ask()? {
         let x = params["x"].as_f64().unwrap();
         let n = params["n"].as_f64().unwrap();
-        let bonus = if params["kind"] == "b" { 1.0 } else { 0.0 };
-        // The optimizer maximises: return the negative loss.
-        let value = -((x - 3.0).powi(2) + (n - 7.0).powi(2)) + bonus;
-        opt.tell(trial, value)?;
+        let penalty = if params["kind"] == "b" { 0.0 } else { 1.0 };
+        let loss = (x - 3.0).powi(2) + (n - 7.0).powi(2) + penalty;
+        opt.tell(trial, loss)?;
     }
-    let (best, value) = opt.best_params().expect("at least one trial");
-    println!("best value {value:.4} at {best:?}");
+    let (best, loss) = opt.best_params().expect("at least one trial");
+    println!("best loss {loss:.4} at {best:?}");
     Ok(())
 }

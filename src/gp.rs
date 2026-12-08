@@ -89,8 +89,8 @@ impl GpSampler {
     }
 
     /// Sample the next point using EI acquisition.
-    /// `trials` = completed trials (internal representation, normalized [0,1]^d).
-    /// Returns a point in normalized [0,1]^d space.
+    /// `trials` = completed trials (internal representation, normalized `[0,1]^d`).
+    /// Returns a point in normalized `[0,1]^d` space.
     pub fn ask(&mut self, trials: &[Trial]) -> Vec<f64> {
         if !self.is_ready() {
             // Random sampling during startup.
@@ -132,7 +132,7 @@ impl GpSampler {
     }
 
     /// Extract training data from completed trials.
-    /// Returns (x_train, y_train) where x_train is normalized [0,1]^d.
+    /// Returns (x_train, y_train) where x_train is normalized `[0,1]^d`.
     fn extract_training_data(&self, trials: &[Trial]) -> (Vec<Vec<f64>>, Vec<f64>) {
         let mut x = Vec::new();
         let mut y = Vec::new();
@@ -264,7 +264,7 @@ impl GpSampler {
         }
     }
 
-    /// Random sample in [0,1]^d.
+    /// Random sample in `[0,1]^d`.
     fn random_sample(&mut self) -> Vec<f64> {
         (0..self.dim).map(|_| self.rng.gen()).collect()
     }

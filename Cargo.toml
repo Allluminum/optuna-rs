@@ -6,6 +6,7 @@ edition = "2021"
 license = "MIT"
 description = "Pure-Rust port of Optuna's samplers (TPE, CMA-ES, GP, NSGA-II/MOTPE) with an ask/tell Study API; TPE verified against Python Optuna 4.9 oracle values"
 readme = "README.md"
+homepage = "https://github.com/Allluminum/rustuna"
 keywords = ["optuna", "tpe", "hyperparameter", "optimization", "bayesian"]
 categories = ["science", "algorithms", "mathematics"]
 rust-version = "1.70"

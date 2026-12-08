@@ -1,5 +1,10 @@
 # rustuna
 
+[![crates.io](https://img.shields.io/crates/v/rustuna.svg)](https://crates.io/crates/rustuna)
+[![docs.rs](https://img.shields.io/docsrs/rustuna)](https://docs.rs/rustuna)
+[![CI](https://github.com/Allluminum/rustuna/actions/workflows/ci.yml/badge.svg)](https://github.com/Allluminum/rustuna/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Pure-Rust port of [Optuna](https://github.com/optuna/optuna)'s samplers with an ask/tell API.
 No Python, no IPC — a sampler call is a function call.
 
@@ -22,6 +27,7 @@ Distributions: float (optional `log`, `step`), int (optional `log`, `step`), cat
 [dependencies]
 rustuna = "0.1"
 serde_json = "1"
+anyhow = "1"
 ```
 
 ```rust

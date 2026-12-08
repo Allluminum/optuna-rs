@@ -1,0 +1,20 @@
+[package]
+name = "optuna-rs"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Pure-Rust port of Optuna's samplers (TPE, CMA-ES, GP, NSGA-II/MOTPE) with an ask/tell Study API; TPE verified against Python Optuna 4.9 oracle values"
+readme = "README.md"
+keywords = ["optuna", "tpe", "hyperparameter", "optimization", "bayesian"]
+categories = ["science", "algorithms", "mathematics"]
+rust-version = "1.70"
+repository = "https://github.com/Allluminum/optuna-rs"
+
+[lib]
+name = "optuna_rs"
+
+[dependencies]
+anyhow = "1"
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

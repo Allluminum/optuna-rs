@@ -1,5 +1,5 @@
 [package]
-name = "optuna-rs"
+name = "rustuna"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
@@ -8,10 +8,10 @@ readme = "README.md"
 keywords = ["optuna", "tpe", "hyperparameter", "optimization", "bayesian"]
 categories = ["science", "algorithms", "mathematics"]
 rust-version = "1.70"
-repository = "https://github.com/Allluminum/optuna-rs"
+repository = "https://github.com/Allluminum/rustuna"
 
 [lib]
-name = "optuna_rs"
+name = "rustuna"
 
 [dependencies]
 anyhow = "1"

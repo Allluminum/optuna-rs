@@ -1,5 +1,5 @@
 //! Minimise a 2-D function with TPE through the high-level optimizer.
-use optuna_rs::adapter::RustTpeOptimizer;
+use rustuna::adapter::RustTpeOptimizer;
 
 fn main() -> anyhow::Result<()> {
     let space = serde_json::json!({

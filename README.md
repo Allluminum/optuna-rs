@@ -1,4 +1,4 @@
-# optuna-rs
+# rustuna
 
 Pure-Rust port of [Optuna](https://github.com/optuna/optuna)'s samplers with an ask/tell API.
 No Python, no IPC — a sampler call is a function call.
@@ -20,12 +20,12 @@ Distributions: float (optional `log`, `step`), int (optional `log`, `step`), cat
 
 ```toml
 [dependencies]
-optuna-rs = "0.1"
+rustuna = "0.1"
 serde_json = "1"
 ```
 
 ```rust
-use optuna_rs::adapter::RustTpeOptimizer;
+use rustuna::adapter::RustTpeOptimizer;
 
 let space = serde_json::json!({
     "x":    {"type": "float", "min": -10.0, "max": 10.0},

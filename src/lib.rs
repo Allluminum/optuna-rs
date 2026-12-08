@@ -1,4 +1,4 @@
-//! # optuna-rs
+//! # rustuna
 //!
 //! Pure-Rust port of [Optuna](https://github.com/optuna/optuna)'s samplers with an
 //! ask/tell API. Unofficial — not affiliated with the Optuna project.

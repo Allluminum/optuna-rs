@@ -1,4 +1,4 @@
-//! # rustuna
+//! # optuna_rs
 //!
 //! Pure-Rust port of [Optuna](https://github.com/optuna/optuna)'s samplers with an
 //! ask/tell API. Unofficial — not affiliated with the Optuna project.
@@ -21,7 +21,7 @@
 //! Build with the `profile` feature to print per-call timings to stderr.
 //!
 //! ```
-//! use rustuna::{Optimizer, OptimizerConfig, SamplerKind};
+//! use optuna_rs::{Optimizer, OptimizerConfig, SamplerKind};
 //!
 //! let space = serde_json::json!({"x": {"type": "float", "min": -10.0, "max": 10.0}});
 //! let config = OptimizerConfig { n_trials: 50, sampler: SamplerKind::Tpe, seed: 1, ..Default::default() };

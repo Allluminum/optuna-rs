@@ -1,19 +1,19 @@
 [package]
-name = "rustuna"
+name = "optuna-rs"
 version = "0.1.0"
-documentation = "https://docs.rs/rustuna"
+documentation = "https://docs.rs/optuna-rs"
 edition = "2021"
 license = "MIT"
-description = "Pure-Rust port of Optuna's samplers (TPE, CMA-ES, GP, NSGA-II/MOTPE) with an ask/tell Study API; TPE verified against Python Optuna 4.9 oracle values"
+description = "Unofficial pure-Rust port of Optuna's samplers (TPE, CMA-ES, GP, NSGA-II/MOTPE) with an ask/tell Study API; TPE verified against Python Optuna 4.9 oracle values"
 readme = "README.md"
-homepage = "https://github.com/Allluminum/rustuna"
+homepage = "https://github.com/Allluminum/optuna-rs"
 keywords = ["optuna", "tpe", "hyperparameter", "optimization", "bayesian"]
 categories = ["science", "algorithms", "mathematics"]
 rust-version = "1.71"
-repository = "https://github.com/Allluminum/rustuna"
+repository = "https://github.com/Allluminum/optuna-rs"
 
 [lib]
-name = "rustuna"
+name = "optuna_rs"
 
 [dependencies]
 anyhow = "1"

@@ -1,5 +1,5 @@
 //! Minimise a 3-parameter function with TPE.
-use rustuna::{Direction, Optimizer, OptimizerConfig, SamplerKind};
+use optuna_rs::{Direction, Optimizer, OptimizerConfig, SamplerKind};
 
 fn main() -> anyhow::Result<()> {
     let space = serde_json::json!({
